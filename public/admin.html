@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shani MDS Bot — Admin Panel</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #f4f7f6; color: #1f2937; margin: 0; padding: 16px; }
+    .container { max-width: 820px; margin: 0 auto; }
+    .card { background: #fff; border-radius: 12px; padding: 18px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+    h1 { color: #2e8b57; font-size: 1.4rem; margin-top: 0; }
+    label { display: block; font-size: 0.85rem; font-weight: 600; margin: 10px 0 4px; }
+    input, textarea, select { width: 100%; box-sizing: border-box; padding: 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 0.95rem; background: #fff; }
+    textarea { min-height: 85px; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    button { background: #2e8b57; color: #fff; border: none; padding: 10px 16px; border-radius: 8px; font-weight: 600; cursor: pointer; margin-top: 12px; }
+    button.secondary { background: #4b5563; }
+    button.danger { background: #dc2626; }
+    .faq-item { border-left: 4px solid #2e8b57; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; background: #e6f4ea; color: #1e7e34; }
+    @media (max-width: 640px) { .row { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card" id="loginCard">
+      <h1>Shani MDS WhatsApp Bot — Admin</h1>
+      <label>Admin Password</label>
+      <input type="password" id="pwdInput" placeholder="Enter ADMIN_PASSWORD" />
+      <button onclick="login()">Unlock Admin Panel</button>
+    </div>
+
+    <div id="adminApp" style="display:none;">
+      <div class="card">
+        <h1>Add / Edit FAQ Item</h1>
+        <input type="hidden" id="faqId" />
+        <div class="row">
+          <div>
+            <label>Category (Main Menu)</label>
+            <select id="categorySelect"></select>
+          </div>
+          <div>
+            <label>Order in Category (1–10)</label>
+            <input type="number" id="sortOrder" value="1" />
+          </div>
+        </div>
+        <label><input type="checkbox" id="isActive" checked style="width:auto; margin-right:6px;" /> Active in WhatsApp Menu</label>
+        <div class="row">
+          <div>
+            <label>Menu Title (English — max 24 chars)</label>
+            <input type="text" id="menuTitleEn" maxlength="24" placeholder="e.g. Car Driving Fees" />
+          </div>
+          <div>
+            <label>Menu Title (Malayalam — max 24 chars)</label>
+            <input type="text" id="menuTitleMl" maxlength="24" placeholder="ഉദാ: കാർ ഡ്രൈവിംഗ് ഫീസ്" />
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label>Menu Subtitle (English — max 72 chars)</label>
+            <input type="text" id="menuDescEn" maxlength="72" />
+          </div>
+          <div>
+            <label>Menu Subtitle (Malayalam — max 72 chars)</label>
+            <input type="text" id="menuDescMl" maxlength="72" />
+          </div>
+        </div>
+        <label>Full Answer (English — supports *bold*)</label>
+        <textarea id="answerEn"></textarea>
+        <label>Full Answer (Malayalam — supports *bold*)</label>
+        <textarea id="answerMl"></textarea>
+        <button onclick="saveFaq()">Save FAQ</button>
+        <button class="secondary" onclick="resetForm()">Clear Form</button>
+      </div>
+
+      <div id="faqList"></div>
+    </div>
+  </div>
+
+  <script>
+    let password = '';
+    let categoriesMap = {};
+
+    async function login() {
+      password = document.getElementById('pwdInput').value;
+      const res = await fetch('/api/faqs', { headers: { 'x-admin-password': password } });
+      if (!res.ok) return alert('Wrong password');
+      document.getElementById('loginCard').style.display = 'none';
+      document.getElementById('adminApp').style.display = 'block';
+      renderData(await res.json());
+    }
+
+    async function loadFaqs() {
+      const res = await fetch('/api/faqs', { headers: { 'x-admin-password': password } });
+      renderData(await res.json());
+    }
+
+    function renderData({ categories, faqs }) {
+      categoriesMap = Object.fromEntries(categories.map(c => [c.id, c.title_en]));
+      const select = document.getElementById('categorySelect');
+      select.innerHTML = categories.map(c => `<option value="${c.id}">${c.title_en} (${c.title_ml})</option>`).join('');
+
+      const list = document.getElementById('faqList');
+      list.innerHTML = faqs.map(f => `
+        <div class="card faq-item">
+          <span class="badge">${categoriesMap[f.category_id] || 'Category'} • #${f.sort_order} • ${f.is_active ? 'Active' : 'Hidden'}</span>
+          <h3>${f.menu_title_en} / ${f.menu_title_ml}</h3>
+          <p style="white-space:pre-line; font-size:0.9rem;">${f.answer_en}</p>
+          <p style="white-space:pre-line; font-size:0.9rem; color:#374151;">${f.answer_ml}</p>
+          <button class="secondary" onclick='editFaq(${JSON.stringify(f)})'>Edit</button>
+          <button class="danger" onclick="deleteFaq('${f.id}')">Delete</button>
+        </div>
+      `).join('');
+    }
+
+    function editFaq(f) {
+      document.getElementById('faqId').value = f.id;
+      document.getElementById('categorySelect').value = f.category_id;
+      document.getElementById('sortOrder').value = f.sort_order;
+      document.getElementById('isActive').checked = f.is_active;
+      document.getElementById('menuTitleEn').value = f.menu_title_en;
+      document.getElementById('menuTitleMl').value = f.menu_title_ml;
+      document.getElementById('menuDescEn').value = f.menu_desc_en || '';
+      document.getElementById('menuDescMl').value = f.menu_desc_ml || '';
+      document.getElementById('answerEn').value = f.answer_en;
+      document.getElementById('answerMl').value = f.answer_ml;
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function resetForm() {
+      document.getElementById('faqId').value = '';
+      ['menuTitleEn','menuTitleMl','menuDescEn','menuDescMl','answerEn','answerMl'].forEach(id => document.getElementById(id).value = '');
+    }
+
+    async function saveFaq() {
+      const id = document.getElementById('faqId').value;
+      const payload = {
+        category_id: document.getElementById('categorySelect').value,
+        sort_order: Number(document.getElementById('sortOrder').value),
+        is_active: document.getElementById('isActive').checked,
+        menu_title_en: document.getElementById('menuTitleEn').value,
+        menu_title_ml: document.getElementById('menuTitleMl').value,
+        menu_desc_en: document.getElementById('menuDescEn').value,
+        menu_desc_ml: document.getElementById('menuDescMl').value,
+        answer_en: document.getElementById('answerEn').value,
+        answer_ml: document.getElementById('answerMl').value,
+      };
+      if (id) payload.id = id;
+
+      await fetch('/api/faqs', {
+        method: id ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-admin-password': password },
+        body: JSON.stringify(payload),
+      });
+      resetForm();
+      loadFaqs();
+    }
+
+    async function deleteFaq(id) {
+      if (!confirm('Delete this FAQ?')) return;
+      await fetch(`/api/faqs?id=${id}`, {
+        method: 'DELETE',
+        headers: { 'x-admin-password': password },
+      });
+      loadFaqs();
+    }
+  </script>
+</body>
+</html>
