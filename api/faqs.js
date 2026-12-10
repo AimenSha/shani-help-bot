@@ -16,7 +16,10 @@ export default async function handler(req, res) {
       supabase.from('shani_categories').select('*').order('sort_order', { ascending: true }),
       supabase.from('shani_faqs').select('*').order('sort_order', { ascending: true }),
     ]);
-    if (catErr || faqErr) return res.status(500).json({ error: (catErr || faqErr).message });
+        if (catErr || faqErr) {
+      console.error('FAQS_DB_ERR:', JSON.stringify(catErr || faqErr));
+      return res.status(500).json({ error: (catErr || faqErr).message });
+    }
     return res.status(200).json({ categories, faqs });
   }
 
