@@ -1,0 +1,250 @@
+import { createClient } from '@supabase/supabase-js';
+
+const supabase = createClient(
+  process.env.SUPABASE_URL,
+  process.env.SUPABASE_SERVICE_ROLE_KEY
+);
+
+const PHONE_NUMBER_ID = process.env.WHATSAPP_PHONE_NUMBER_ID;
+const WHATSAPP_TOKEN = process.env.WHATSAPP_TOKEN;
+const VERIFY_TOKEN = process.env.VERIFY_TOKEN;
+
+async function sendWhatsApp(payload) {
+  const res = await fetch(`https://graph.facebook.com/v26.0/${PHONE_NUMBER_ID}/messages`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${WHATSAPP_TOKEN}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ messaging_product: 'whatsapp', ...payload }),
+  });
+  if (!res.ok) console.error('WhatsApp API error:', await res.text());
+}
+
+async function sendWelcomeWithLanguageButtons(to) {
+  const bodyText =
+    `🚗 *Welcome to Shani Motor Driving School!*\n` +
+    `_Trusted Driving Training in Punnapra, Alappuzha Since 2009 (4.8★ Rated)_\n\n` +
+    `Learn safely with One-to-One road training, our own H & 8 practice ground, and complete MVD license support.\n\n` +
+    `🚗 *ഷാനി മോട്ടോർ ഡ്രൈവിംഗ് സ്കൂളിലേക്ക് സ്വാഗതം!*\n` +
+    `_2009 മുതൽ പുന്നപ്ര, ആലപ്പുഴയിൽ വിശ്വസ്തമായ ഡ്രൈവിംഗ് പരിശീലനം (4.8★)_\n\n` +
+    `👇 *Choose your preferred language / ഭാഷ തിരഞ്ഞെടുക്കുക:*`;
+
+  await sendWhatsApp({
+    to,
+    type: 'interactive',
+    interactive: {
+      type: 'button',
+      body: { text: bodyText },
+      action: {
+        buttons: [
+          { type: 'reply', reply: { id: 'LANG_EN', title: '🇬🇧 English' } },
+          { type: 'reply', reply: { id: 'LANG_ML', title: '🇮🇳 മലയാളം' } },
+        ],
+      },
+    },
+  });
+}
+
+async function sendCategoryMainMenu(to, lang) {
+  const { data: categories } = await supabase
+    .from('shani_categories')
+    .select('id, title_en, title_ml, desc_en, desc_ml')
+    .eq('is_active', true)
+    .order('sort_order', { ascending: true })
+    .limit(10);
+
+  if (!categories?.length) return;
+  const isMl = lang === 'ml';
+
+  const rows = categories.map((cat) => ({
+    id: `CAT_${cat.id}`,
+    title: (isMl ? cat.title_ml : cat.title_en).slice(0, 24),
+    description: ((isMl ? cat.desc_ml : cat.desc_en) || '').slice(0, 72),
+  }));
+
+  await sendWhatsApp({
+    to,
+    type: 'interactive',
+    interactive: {
+      type: 'list',
+      header: {
+        type: 'text',
+        text: isMl ? 'മെയിൻ മെനു — വിഭാഗം തിരഞ്ഞെടുക്കുക' : 'Main Menu — Choose a Category',
+      },
+      body: {
+        text: isMl
+          ? 'താഴെ നൽകിയിരിക്കുന്ന വിഭാഗങ്ങളിൽ ഒന്ന് തിരഞ്ഞെടുക്കുക 👇'
+          : 'Please select a topic category below 👇',
+      },
+      footer: { text: 'shanimds.com | +91 99950 20650' },
+      action: {
+        button: isMl ? 'വിഭാഗങ്ങൾ കാണുക' : 'Choose Category',
+        sections: [{ title: isMl ? 'വിഭാഗങ്ങൾ' : 'Categories', rows }],
+      },
+    },
+  });
+}
+
+async function sendCategoryQuestions(to, categoryId, lang) {
+  const { data: cat } = await supabase
+    .from('shani_categories')
+    .select('title_en, title_ml')
+    .eq('id', categoryId)
+    .single();
+
+  const { data: faqs } = await supabase
+    .from('shani_faqs')
+    .select('id, menu_title_en, menu_title_ml, menu_desc_en, menu_desc_ml')
+    .eq('category_id', categoryId)
+    .eq('is_active', true)
+    .order('sort_order', { ascending: true })
+    .limit(10);
+
+  if (!faqs?.length) return sendCategoryMainMenu(to, lang);
+  const isMl = lang === 'ml';
+
+  const rows = faqs.map((faq) => ({
+    id: `FAQ_${faq.id}`,
+    title: (isMl ? faq.menu_title_ml : faq.menu_title_en).slice(0, 24),
+    description: ((isMl ? faq.menu_desc_ml : faq.menu_desc_en) || '').slice(0, 72),
+  }));
+
+  await sendWhatsApp({
+    to,
+    type: 'interactive',
+    interactive: {
+      type: 'list',
+      header: {
+        type: 'text',
+        text: (isMl ? cat?.title_ml : cat?.title_en) || 'Questions',
+      },
+      body: {
+        text: isMl
+          ? 'നിങ്ങളുടെ ചോദ്യം തിരഞ്ഞെടുക്കുക 👇'
+          : 'Select your question from the list below 👇',
+      },
+      footer: { text: 'shanimds.com | +91 99950 20650' },
+      action: {
+        button: isMl ? 'ചോദ്യങ്ങൾ കാണുക' : 'Select Question',
+        sections: [{ title: isMl ? 'ചോദ്യങ്ങൾ' : 'Questions', rows }],
+      },
+    },
+  });
+}
+
+async function sendFaqAnswer(to, faqId, lang) {
+  const { data: faq } = await supabase
+    .from('shani_faqs')
+    .select('category_id, answer_en, answer_ml')
+    .eq('id', faqId)
+    .single();
+
+  if (!faq) return sendCategoryMainMenu(to, lang);
+
+  const isMl = lang === 'ml';
+  const baseAnswer = isMl ? faq.answer_ml : faq.answer_en;
+  const contactFooter = isMl
+    ? `\n\n📞 *കൂടുതൽ ചോദ്യങ്ങൾക്ക് ബന്ധപ്പെടുക:* +91 99950 20650`
+    : `\n\n📞 *For further questions, contact:* +91 99950 20650`;
+
+  await sendWhatsApp({
+    to,
+    type: 'interactive',
+    interactive: {
+      type: 'button',
+      body: { text: baseAnswer + contactFooter },
+      action: {
+        buttons: [
+          {
+            type: 'reply',
+            reply: {
+              id: `CAT_${faq.category_id}`,
+              title: isMl ? '📋 മറ്റു ചോദ്യങ്ങൾ' : '📋 More Questions',
+            },
+          },
+          {
+            type: 'reply',
+            reply: {
+              id: 'MAIN_MENU',
+              title: isMl ? '🏠 മെയിൻ മെനു' : '🏠 Main Menu',
+            },
+          },
+          {
+            type: 'reply',
+            reply: {
+              id: 'END_CHAT',
+              title: isMl ? '✅ സംശയങ്ങൾ തീർന്നു' : '✅ Done / Close',
+            },
+          },
+        ],
+      },
+    },
+  });
+}
+
+async function sendGoodbyeMessage(to, lang) {
+  const isMl = lang === 'ml';
+  const text = isMl
+    ? `🙏 *ഷാനി മോട്ടോർ ഡ്രൈവിംഗ് സ്കൂളുമായി ബന്ധപ്പെട്ടതിന് നന്ദി!*\n\nനിങ്ങളുടെ സംശയങ്ങൾ തീർന്നുവെന്ന് കരുതുന്നു. കൂടുതൽ വിവരങ്ങൾ ആവശ്യമുണ്ടെങ്കിൽ എപ്പോൾ വേണമെങ്കിലും *"Hi"* എന്ന് മെസ്സേജ് അയക്കാവുന്നതാണ്, അല്ലെങ്കിൽ ക്ലാസ് സ്ലോട്ടുകൾ ബുക്ക് ചെയ്യാൻ *shanimds.com* സന്ദർശിക്കുക.\n\n📞 ഓഫീസ് & അന്വേഷണങ്ങൾക്ക്: *+91 99950 20650*\nസുരക്ഷിതമായ യാത്ര ആശംസിക്കുന്നു! 🚗🏍️`
+    : `🙏 *Thank you for contacting Shani Motor Driving School!*\n\nWe're glad your doubts are cleared! Feel free to send *"Hi"* anytime if you have more questions, or visit *shanimds.com* to book your class slots.\n\n📞 Office & Enquiries: *+91 99950 20650*\nHave a safe drive ahead! 🚗🏍️`;
+
+  await sendWhatsApp({ to, type: 'text', text: { body: text } });
+}
+
+export default async function handler(req, res) {
+  if (req.method === 'GET') {
+    if (req.query['hub.mode'] === 'subscribe' && req.query['hub.verify_token'] === VERIFY_TOKEN) {
+      return res.status(200).send(req.query['hub.challenge']);
+    }
+    return res.status(403).send('Forbidden');
+  }
+
+  if (req.method === 'POST') {
+    try {
+      const message = req.body?.entry?.[0]?.changes?.[0]?.value?.messages?.[0];
+      if (!message) return res.status(200).send('EVENT_RECEIVED');
+
+      const from = message.from;
+      const { data: session } = await supabase
+        .from('shani_sessions')
+        .select('lang')
+        .eq('phone', from)
+        .maybeSingle();
+
+      const lang = session?.lang || 'en';
+
+      if (message.type === 'interactive') {
+        const replyId =
+          message.interactive?.button_reply?.id ||
+          message.interactive?.list_reply?.id;
+
+        if (replyId === 'LANG_EN' || replyId === 'LANG_ML') {
+          const chosenLang = replyId === 'LANG_ML' ? 'ml' : 'en';
+          await supabase
+            .from('shani_sessions')
+            .upsert({ phone: from, lang: chosenLang, updated_at: new Date().toISOString() });
+          await sendCategoryMainMenu(from, chosenLang);
+        } else if (replyId === 'MAIN_MENU') {
+          await sendCategoryMainMenu(from, lang);
+        } else if (replyId?.startsWith('CAT_')) {
+          await sendCategoryQuestions(from, replyId.replace('CAT_', ''), lang);
+        } else if (replyId?.startsWith('FAQ_')) {
+          await sendFaqAnswer(from, replyId.replace('FAQ_', ''), lang);
+        } else if (replyId === 'END_CHAT') {
+          await sendGoodbyeMessage(from, lang);
+        }
+
+        return res.status(200).send('EVENT_RECEIVED');
+      }
+
+      await sendWelcomeWithLanguageButtons(from);
+      return res.status(200).send('EVENT_RECEIVED');
+    } catch (err) {
+      console.error('Webhook error:', err);
+      return res.status(200).send('EVENT_RECEIVED');
+    }
+  }
+
+  return res.status(405).send('Method Not Allowed');
+}
