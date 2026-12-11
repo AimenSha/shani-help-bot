@@ -9,6 +9,17 @@ const PHONE_NUMBER_ID = process.env.WHATSAPP_PHONE_NUMBER_ID;
 const WHATSAPP_TOKEN = process.env.WHATSAPP_TOKEN;
 const VERIFY_TOKEN = process.env.VERIFY_TOKEN;
 
+const DEFAULT_GREETING_EN =
+  `🚗 *Welcome to Shani Motor Driving School!*\n` +
+  `_26+ Years of Trusted Driving Training in Punnapra, Alappuzha (4.8★ Rated)_\n\n` +
+  `Learn safely with One-to-One road training, our own H & 8 practice ground, and complete MVD license support.\n\n` +
+  `⚠️ *Please note:* Do *not* call this bot number. For direct phone calls, please contact our office at *+91 99950 20650*.`;
+
+const DEFAULT_GREETING_ML =
+  `🚗 *ഷാനി മോട്ടോർ ഡ്രൈവിംഗ് സ്കൂളിലേക്ക് സ്വാഗതം!*\n` +
+  `_പുന്നപ്ര, ആലപ്പുഴയിൽ 26 വർഷത്തിലധികം പ്രവൃത്തിപരിചയമുള്ള വിശ്വസ്ത സ്ഥാപനം (4.8★)_\n\n` +
+  `⚠️ *ശ്രദ്ധിക്കുക:* ഈ ബോട്ട് നമ്പറിലേക്ക് ദയവായി വിളിക്കരുത്. നേരിട്ട് വിളിക്കുന്നതിനായി ഞങ്ങളുടെ ഓഫീസ് നമ്പറായ *+91 99950 20650*-ൽ ബന്ധപ്പെടുക.`;
+
 async function sendWhatsApp(payload) {
   const res = await fetch(`https://graph.facebook.com/v26.0/${PHONE_NUMBER_ID}/messages`, {
     method: 'POST',
@@ -23,14 +34,40 @@ async function sendWhatsApp(payload) {
   }
 }
 
+async function logContact(phone, contactName, queryText) {
+  try {
+    const { error } = await supabase.from('shani_logs').insert([
+      {
+        phone: String(phone || ''),
+        contact_name: contactName || 'Student',
+        query_text: String(queryText || '').slice(0, 500),
+      },
+    ]);
+    if (error) console.error('Supabase shani_logs insert error:', error);
+  } catch (err) {
+    console.error('Log contact exception:', err);
+  }
+}
+
 async function sendWelcomeWithLanguageButtons(to) {
-  const bodyText =
-    `🚗 *Welcome to Shani Motor Driving School!*\n` +
-    `_Trusted Driving Training in Punnapra, Alappuzha Since 2009 (4.8★ Rated)_\n\n` +
-    `Learn safely with One-to-One road training, our own H & 8 practice ground, and complete MVD license support.\n\n` +
-    `🚗 *ഷാനി മോട്ടോർ ഡ്രൈവിംഗ് സ്കൂളിലേക്ക് സ്വാഗതം!*\n` +
-    `_2009 മുതൽ പുന്നപ്ര, ആലപ്പുഴയിൽ വിശ്വസ്തമായ ഡ്രൈവിംഗ് പരിശീലനം (4.8★)_\n\n` +
-    `👇 *Choose your preferred language / ഭാഷ തിരഞ്ഞെടുക്കുക:*`;
+  const { data: settingsRows } = await supabase
+    .from('shani_settings')
+    .select('key, value')
+    .in('key', ['greeting_en', 'greeting_ml']);
+
+  const settings = {};
+  (settingsRows || []).forEach((r) => {
+    settings[r.key] = r.value;
+  });
+
+  const greetEn = (settings.greeting_en || DEFAULT_GREETING_EN).trim();
+  const greetMl = (settings.greeting_ml || DEFAULT_GREETING_ML).trim();
+
+  const bodyText = (
+    `${greetEn}\n\n` +
+    `${greetMl}\n\n` +
+    `👇 *Choose your preferred language / ഭാഷ തിരഞ്ഞെടുക്കുക:*`
+  ).slice(0, 1024);
 
   await sendWhatsApp({
     to,
@@ -51,8 +88,7 @@ async function sendWelcomeWithLanguageButtons(to) {
 async function sendCategoryMainMenu(to, lang) {
   const { data: categories, error } = await supabase
     .from('shani_categories')
-    .select('id, title_en, title_ml, desc_en, desc_ml')
-    .eq('is_active', true)
+    .select('*')
     .order('sort_order', { ascending: true })
     .limit(10);
 
@@ -60,9 +96,10 @@ async function sendCategoryMainMenu(to, lang) {
     console.error('Supabase shani_categories error:', error);
   }
 
+  const activeCategories = (categories || []).filter((c) => c.is_active !== false);
   const isMl = lang === 'ml';
 
-  if (!categories?.length) {
+  if (!activeCategories.length) {
     await sendWhatsApp({
       to,
       type: 'text',
@@ -75,9 +112,9 @@ async function sendCategoryMainMenu(to, lang) {
     return;
   }
 
-  const rows = categories.map((cat) => ({
+  const rows = activeCategories.map((cat) => ({
     id: `CAT_${cat.id}`,
-    title: ((isMl ? cat.title_ml : cat.title_en) || 'Category').slice(0, 24),
+    title: ((isMl ? cat.title_ml : cat.title_en) || cat.title_en || 'Category').slice(0, 24),
     description: ((isMl ? cat.desc_ml : cat.desc_en) || '').slice(0, 72),
   }));
 
@@ -117,9 +154,8 @@ async function sendCategoryQuestions(to, categoryId, lang) {
 
   const { data: faqs, error: faqError } = await supabase
     .from('shani_faqs')
-    .select('id, menu_title_en, menu_title_ml, menu_desc_en, menu_desc_ml')
+    .select('*')
     .eq('category_id', categoryId)
-    .eq('is_active', true)
     .order('sort_order', { ascending: true })
     .limit(10);
 
@@ -127,14 +163,24 @@ async function sendCategoryQuestions(to, categoryId, lang) {
     console.error('Supabase shani_faqs error:', faqError);
   }
 
-  if (!faqs?.length) return sendCategoryMainMenu(to, lang);
+  const activeFaqs = (faqs || []).filter((f) => f.is_active !== false);
+  if (!activeFaqs.length) return sendCategoryMainMenu(to, lang);
   const isMl = lang === 'ml';
 
-  const rows = faqs.map((faq) => ({
-    id: `FAQ_${faq.id}`,
-    title: ((isMl ? faq.menu_title_ml : faq.menu_title_en) || 'Question').slice(0, 24),
-    description: ((isMl ? faq.menu_desc_ml : faq.menu_desc_en) || '').slice(0, 72),
-  }));
+  const rows = activeFaqs.map((faq) => {
+    const titleText = isMl
+      ? faq.menu_title_ml || faq.question_ml || faq.menu_title_en || faq.question_en
+      : faq.menu_title_en || faq.question_en;
+    const descText = isMl
+      ? faq.menu_desc_ml || (faq.question_ml && faq.menu_title_ml ? faq.question_ml : '')
+      : faq.menu_desc_en || (faq.question_en && faq.menu_title_en ? faq.question_en : '');
+
+    return {
+      id: `FAQ_${faq.id}`,
+      title: (titleText || 'Question').slice(0, 24),
+      description: (descText || '').slice(0, 72),
+    };
+  });
 
   await sendWhatsApp({
     to,
@@ -173,7 +219,7 @@ async function sendFaqAnswer(to, faqId, lang) {
   if (!faq) return sendCategoryMainMenu(to, lang);
 
   const isMl = lang === 'ml';
-  const baseAnswer = (isMl ? faq.answer_ml : faq.answer_en) || '';
+  const baseAnswer = (isMl ? faq.answer_ml : faq.answer_en) || faq.answer_en || '';
   const contactFooter = isMl
     ? `\n\n📞 *കൂടുതൽ ചോദ്യങ്ങൾക്ക് ബന്ധപ്പെടുക:* +91 99950 20650`
     : `\n\n📞 *For further questions, contact:* +91 99950 20650`;
@@ -232,10 +278,13 @@ export default async function handler(req, res) {
 
   if (req.method === 'POST') {
     try {
-      const message = req.body?.entry?.[0]?.changes?.[0]?.value?.messages?.[0];
+      const value = req.body?.entry?.[0]?.changes?.[0]?.value;
+      const message = value?.messages?.[0];
       if (!message) return res.status(200).send('EVENT_RECEIVED');
 
       const from = message.from;
+      const contactName = value?.contacts?.[0]?.profile?.name || 'Student';
+
       const { data: session, error: sessionError } = await supabase
         .from('shani_sessions')
         .select('lang')
@@ -252,6 +301,12 @@ export default async function handler(req, res) {
         const replyId =
           message.interactive?.button_reply?.id ||
           message.interactive?.list_reply?.id;
+        const replyTitle =
+          message.interactive?.button_reply?.title ||
+          message.interactive?.list_reply?.title ||
+          replyId;
+
+        await logContact(from, contactName, `Tapped: ${replyTitle}`);
 
         if (replyId === 'LANG_EN' || replyId === 'LANG_ML') {
           const chosenLang = replyId === 'LANG_ML' ? 'ml' : 'en';
@@ -276,6 +331,9 @@ export default async function handler(req, res) {
 
         return res.status(200).send('EVENT_RECEIVED');
       }
+
+      const incomingText = message.text?.body || `[${message.type}]`;
+      await logContact(from, contactName, incomingText);
 
       await sendWelcomeWithLanguageButtons(from);
       return res.status(200).send('EVENT_RECEIVED');
