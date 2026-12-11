@@ -6,51 +6,91 @@ const supabase = createClient(
 );
 
 export default async function handler(req, res) {
-  const adminKey = req.headers['x-admin-password'];
-  if (!adminKey || adminKey !== process.env.ADMIN_PASSWORD) {
+  const adminPassword = req.headers['x-admin-password'];
+  if (!adminPassword || adminPassword !== process.env.ADMIN_PASSWORD) {
     return res.status(401).json({ error: 'Invalid admin password' });
   }
 
-  if (req.method === 'GET') {
-    const [{ data: categories, error: catErr }, { data: faqs, error: faqErr }] = await Promise.all([
-      supabase.from('shani_categories').select('*').order('sort_order', { ascending: true }),
-      supabase.from('shani_faqs').select('*').order('sort_order', { ascending: true }),
-    ]);
-        if (catErr || faqErr) {
-      console.error('FAQS_DB_ERR:', JSON.stringify(catErr || faqErr));
-      return res.status(500).json({ error: (catErr || faqErr).message });
+  try {
+    if (req.method === 'GET') {
+      const [
+        { data: categories, error: catErr },
+        { data: faqs, error: faqErr },
+        { data: logs, error: logErr },
+        { data: settingsRows }
+      ] = await Promise.all([
+        supabase.from('shani_categories').select('*').order('sort_order', { ascending: true }),
+        supabase.from('shani_faqs').select('*').order('sort_order', { ascending: true }),
+        supabase.from('shani_logs').select('*').order('created_at', { ascending: false }).limit(50),
+        supabase.from('shani_settings').select('*')
+      ]);
+
+      if (catErr || faqErr || logErr) {
+        return res.status(500).json({ error: (catErr || faqErr || logErr).message });
+      }
+
+      const settings = {};
+      (settingsRows || []).forEach(r => { settings[r.key] = r.value; });
+
+      return res.status(200).json({ categories, faqs, logs, settings });
     }
-    return res.status(200).json({ categories, faqs });
-  }
 
-  if (req.method === 'POST') {
-    const { data, error } = await supabase
-      .from('shani_faqs')
-      .insert([req.body])
-      .select()
-      .single();
-    if (error) return res.status(500).json({ error: error.message });
-    return res.status(201).json(data);
-  }
+    if (req.method === 'POST') {
+      if (req.body.type === 'category') {
+        const { title_en, title_ml, sort_order } = req.body;
+        const { data, error } = await supabase
+          .from('shani_categories')
+          .insert([{ title_en, title_ml, sort_order: Number(sort_order) || 99 }])
+          .select();
 
-  if (req.method === 'PUT') {
-    const { id, ...updates } = req.body;
-    const { data, error } = await supabase
-      .from('shani_faqs')
-      .update(updates)
-      .eq('id', id)
-      .select()
-      .single();
-    if (error) return res.status(500).json({ error: error.message });
-    return res.status(200).json(data);
-  }
+        if (error) return res.status(500).json({ error: error.message });
+        return res.status(200).json({ category: data[0] });
+      }
 
-  if (req.method === 'DELETE') {
-    const { id } = req.query;
-    const { error } = await supabase.from('shani_faqs').delete().eq('id', id);
-    if (error) return res.status(500).json({ error: error.message });
-    return res.status(200).json({ deleted: true });
-  }
+      const { category_id, question_en, answer_en, question_ml, answer_ml } = req.body;
+      const { data, error } = await supabase
+        .from('shani_faqs')
+        .insert([{ category_id, question_en, answer_en, question_ml, answer_ml }])
+        .select();
 
-  return res.status(405).send('Method Not Allowed');
+      if (error) return res.status(500).json({ error: error.message });
+      return res.status(200).json({ faq: data[0] });
+    }
+
+    if (req.method === 'PUT') {
+      if (req.body.type === 'settings') {
+        const { greeting_en, greeting_ml } = req.body;
+        const { error } = await supabase
+          .from('shani_settings')
+          .upsert([
+            { key: 'greeting_en', value: greeting_en },
+            { key: 'greeting_ml', value: greeting_ml }
+          ]);
+
+        if (error) return res.status(500).json({ error: error.message });
+        return res.status(200).json({ saved: true });
+      }
+
+      const { id, category_id, question_en, answer_en, question_ml, answer_ml } = req.body;
+      const { data, error } = await supabase
+        .from('shani_faqs')
+        .update({ category_id, question_en, answer_en, question_ml, answer_ml })
+        .eq('id', id)
+        .select();
+
+      if (error) return res.status(500).json({ error: error.message });
+      return res.status(200).json({ faq: data[0] });
+    }
+
+    if (req.method === 'DELETE') {
+      const { id } = req.body;
+      const { error } = await supabase.from('shani_faqs').delete().eq('id', id);
+      if (error) return res.status(500).json({ error: error.message });
+      return res.status(200).json({ deleted: true });
+    }
+
+    return res.status(405).json({ error: 'Method not allowed' });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
 }
