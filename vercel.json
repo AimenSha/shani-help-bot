@@ -1,0 +1,14 @@
+{
+  "redirects": [
+    {
+      "source": "/",
+      "destination": "https://wa.me/919995957898?text=Hi",
+      "permanent": false
+    },
+    {
+      "source": "/chat",
+      "destination": "https://wa.me/919995957898?text=Hi",
+      "permanent": false
+    }
+  ]
+}
