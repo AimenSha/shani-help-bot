@@ -208,7 +208,7 @@ async function sendCategoryQuestions(to, categoryId, lang) {
 async function sendFaqAnswer(to, faqId, lang) {
   const { data: faq, error } = await supabase
     .from('shani_faqs')
-    .select('category_id, answer_en, answer_ml')
+    .select('category_id, answer_en, answer_ml, image_url')
     .eq('id', faqId)
     .single();
 
@@ -223,38 +223,65 @@ async function sendFaqAnswer(to, faqId, lang) {
   const contactFooter = isMl
     ? `\n\n📞 *കൂടുതൽ ചോദ്യങ്ങൾക്ക് ബന്ധപ്പെടുക:* +91 99950 20650`
     : `\n\n📞 *For further questions, contact:* +91 99950 20650`;
+  const fullText = (baseAnswer + contactFooter).slice(0, 1024);
+
+  const navButtons = [
+    {
+      type: 'reply',
+      reply: {
+        id: `CAT_${faq.category_id}`,
+        title: (isMl ? '📋 മറ്റു ചോദ്യങ്ങൾ' : '📋 More Questions').slice(0, 20),
+      },
+    },
+    {
+      type: 'reply',
+      reply: {
+        id: 'MAIN_MENU',
+        title: (isMl ? '🏠 മെയിൻ മെനു' : '🏠 Main Menu').slice(0, 20),
+      },
+    },
+    {
+      type: 'reply',
+      reply: {
+        id: 'END_CHAT',
+        title: (isMl ? '✅ സംശയങ്ങൾ തീർന്നു' : '✅ Done / Close').slice(0, 20),
+      },
+    },
+  ];
+
+  if (faq.image_url) {
+    await sendWhatsApp({
+      to,
+      type: 'image',
+      image: {
+        link: faq.image_url,
+        caption: fullText,
+      },
+    });
+
+    await sendWhatsApp({
+      to,
+      type: 'interactive',
+      interactive: {
+        type: 'button',
+        body: {
+          text: isMl
+            ? 'അടുത്തതായി എന്തുചെയ്യാൻ ആഗ്രഹിക്കുന്നു? 👇'
+            : 'What would you like to do next? 👇',
+        },
+        action: { buttons: navButtons },
+      },
+    });
+    return;
+  }
 
   await sendWhatsApp({
     to,
     type: 'interactive',
     interactive: {
       type: 'button',
-      body: { text: (baseAnswer + contactFooter).slice(0, 1024) },
-      action: {
-        buttons: [
-          {
-            type: 'reply',
-            reply: {
-              id: `CAT_${faq.category_id}`,
-              title: (isMl ? '📋 മറ്റു ചോദ്യങ്ങൾ' : '📋 More Questions').slice(0, 20),
-            },
-          },
-          {
-            type: 'reply',
-            reply: {
-              id: 'MAIN_MENU',
-              title: (isMl ? '🏠 മെയിൻ മെനു' : '🏠 Main Menu').slice(0, 20),
-            },
-          },
-          {
-            type: 'reply',
-            reply: {
-              id: 'END_CHAT',
-              title: (isMl ? '✅ സംശയങ്ങൾ തീർന്നു' : '✅ Done / Close').slice(0, 20),
-            },
-          },
-        ],
-      },
+      body: { text: fullText },
+      action: { buttons: navButtons },
     },
   });
 }
