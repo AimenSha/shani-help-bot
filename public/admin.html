@@ -341,8 +341,12 @@
       document.getElementById('editorCard').classList.add('hidden');
     }
 
-    async function saveFaq() {
-      const id = document.getElementById('editId').value;
+        async function saveFaq() {
+      const rawId = document.getElementById('editId').value;
+      const id = rawId && /^\d+$/.test(rawId) ? Number(rawId) : rawId;
+      const rawCatId = document.getElementById('catSelect').value;
+      const category_id = rawCatId && /^\d+$/.test(rawCatId) ? Number(rawCatId) : rawCatId;
+
       const question_en = document.getElementById('qEn').value.trim();
       const answer_en = document.getElementById('aEn').value.trim();
       if (!question_en || !answer_en) {
@@ -355,8 +359,8 @@
       btn.textContent = '⏳ Saving...';
 
       try {
-        let image_url = document.getElementById('existingImageUrl').value || null;
-        const file = document.getElementById('photoInput').files?.[0];
+        let image_url = document.getElementById('existingImageUrl')?.value || null;
+        const file = document.getElementById('photoInput')?.files?.[0];
 
         if (file) {
           btn.textContent = '📤 Uploading Photo...';
@@ -381,7 +385,7 @@
 
         const payload = {
           id,
-          category_id: document.getElementById('catSelect').value,
+          category_id,
           question_en,
           answer_en,
           question_ml: document.getElementById('qMl').value.trim(),
@@ -389,14 +393,20 @@
           image_url
         };
 
-        await fetch('/api/faqs', {
+        const saveRes = await fetch('/api/faqs', {
           method: id ? 'PUT' : 'POST',
           headers: { 'Content-Type': 'application/json', 'x-admin-password': PIN },
           body: JSON.stringify(payload),
         });
 
+        if (!saveRes.ok) {
+          const err = await saveRes.json().catch(() => ({}));
+          throw new Error(err.error || `Save failed (${saveRes.status})`);
+        }
+
         closeEditor();
         await loadData();
+        alert('✅ Saved!');
       } catch (err) {
         alert('❌ ' + err.message);
       } finally {
