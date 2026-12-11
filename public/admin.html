@@ -199,23 +199,25 @@
         .map(c => `<option value="${esc(c.id)}">${esc(c.title_en)}</option>`)
         .join('');
 
-      const faqList = document.getElementById('faqList');
-      faqList.innerHTML = STATE.faqs.map(f => {
-        const cat = STATE.categories.find(c => c.id === f.category_id);
-        return `
-          <div class="card">
-            <span class="badge">${esc(cat ? cat.title_en : 'General')}</span>
-            ${f.image_url ? `<img src="${esc(f.image_url)}" class="faq-img" alt="Attached photo" />` : ''}
-            <div style="font-size:1.1rem;font-weight:800;margin-bottom:6px;">${esc(f.question_en)}</div>
-            <div style="color:#374151;margin-bottom:10px;white-space:pre-line;">${esc(f.answer_en)}</div>
-            <div style="font-size:1rem;font-weight:700;color:#1f2937;">${esc(f.question_ml)}</div>
-            <div style="color:#4b5563;white-space:pre-line;">${esc(f.answer_ml)}</div>
-            <div class="row-btns" style="margin-top:12px;">
-              <button class="btn btn-blue" onclick="openEditorById('${esc(f.id)}')">✏️ Edit</button>
-              <button class="btn btn-red" onclick="deleteFaq('${esc(f.id)}')">🗑️ Delete</button>
-            </div>
-          </div>`;
-      }).join('');
+         const faqList = document.getElementById('faqList');
+   faqList.innerHTML = STATE.faqs.map(f => {
+     const cat = STATE.categories.find(c => c.id === f.category_id);
+     const qEnText = f.menu_title_en || f.question_en || '';
+     const qMlText = f.menu_title_ml || f.question_ml || '';
+     return `
+       <div class="card">
+         <span class="badge">${esc(cat ? cat.title_en : 'General')}</span>
+         ${f.image_url ? `<img src="${esc(f.image_url)}" class="faq-img" alt="Attached photo" />` : ''}
+         <div style="font-size:1.1rem;font-weight:800;margin-bottom:6px;">${esc(qEnText)}</div>
+         <div style="color:#374151;margin-bottom:10px;white-space:pre-line;">${esc(f.answer_en)}</div>
+         <div style="font-size:1rem;font-weight:700;color:#1f2937;">${esc(qMlText)}</div>
+         <div style="color:#4b5563;white-space:pre-line;">${esc(f.answer_ml)}</div>
+         <div class="row-btns" style="margin-top:12px;">
+           <button class="btn btn-blue" onclick="openEditorById('${esc(f.id)}')">✏️ Edit</button>
+           <button class="btn btn-red" onclick="deleteFaq('${esc(f.id)}')">🗑️ Delete</button>
+         </div>
+       </div>`;
+   }).join('');
 
       document.getElementById('logCount').textContent = STATE.logs.length;
       document.getElementById('logsList').innerHTML = STATE.logs.length
@@ -319,9 +321,9 @@
       document.getElementById('editorTitle').textContent = faq ? '✏️ Edit Question' : '➕ Add New Question';
       document.getElementById('editId').value = faq ? faq.id : '';
       if (faq) document.getElementById('catSelect').value = faq.category_id;
-      document.getElementById('qEn').value = faq ? faq.question_en : '';
+            document.getElementById('qEn').value = faq ? (faq.menu_title_en || faq.question_en || '') : '';
       document.getElementById('aEn').value = faq ? faq.answer_en : '';
-      document.getElementById('qMl').value = faq ? (faq.question_ml || '') : '';
+      document.getElementById('qMl').value = faq ? (faq.menu_title_ml || faq.question_ml || '') : '';
       document.getElementById('aMl').value = faq ? (faq.answer_ml || '') : '';
 
       document.getElementById('photoInput').value = '';
