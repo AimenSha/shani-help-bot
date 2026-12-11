@@ -5,6 +5,14 @@ const supabase = createClient(
   process.env.SUPABASE_SERVICE_ROLE_KEY
 );
 
+export const config = {
+  api: {
+    bodyParser: {
+      sizeLimit: '6mb',
+    },
+  },
+};
+
 export default async function handler(req, res) {
   const adminPassword = req.headers['x-admin-password'];
   if (!adminPassword || adminPassword !== process.env.ADMIN_PASSWORD) {
@@ -36,6 +44,27 @@ export default async function handler(req, res) {
     }
 
     if (req.method === 'POST') {
+      if (req.body.type === 'upload') {
+        const { base64Data, contentType, fileName } = req.body;
+        if (!base64Data) return res.status(400).json({ error: 'No image data provided' });
+
+        const ext = (fileName?.split('.').pop() || 'jpg').replace(/[^a-zA-Z0-9]/g, '');
+        const path = `faq_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`;
+        const buffer = Buffer.from(base64Data, 'base64');
+
+        const { error: uploadErr } = await supabase.storage
+          .from('shani-media')
+          .upload(path, buffer, {
+            contentType: contentType || 'image/jpeg',
+            upsert: false,
+          });
+
+        if (uploadErr) return res.status(500).json({ error: uploadErr.message });
+
+        const { data: pub } = supabase.storage.from('shani-media').getPublicUrl(path);
+        return res.status(200).json({ image_url: pub.publicUrl });
+      }
+
       if (req.body.type === 'category') {
         const { title_en, title_ml, sort_order } = req.body;
         const { data, error } = await supabase
@@ -47,10 +76,10 @@ export default async function handler(req, res) {
         return res.status(200).json({ category: data[0] });
       }
 
-      const { category_id, question_en, answer_en, question_ml, answer_ml } = req.body;
+      const { category_id, question_en, answer_en, question_ml, answer_ml, image_url } = req.body;
       const { data, error } = await supabase
         .from('shani_faqs')
-        .insert([{ category_id, question_en, answer_en, question_ml, answer_ml }])
+        .insert([{ category_id, question_en, answer_en, question_ml, answer_ml, image_url: image_url || null }])
         .select();
 
       if (error) return res.status(500).json({ error: error.message });
@@ -71,10 +100,10 @@ export default async function handler(req, res) {
         return res.status(200).json({ saved: true });
       }
 
-      const { id, category_id, question_en, answer_en, question_ml, answer_ml } = req.body;
+      const { id, category_id, question_en, answer_en, question_ml, answer_ml, image_url } = req.body;
       const { data, error } = await supabase
         .from('shani_faqs')
-        .update({ category_id, question_en, answer_en, question_ml, answer_ml })
+        .update({ category_id, question_en, answer_en, question_ml, answer_ml, image_url: image_url || null })
         .eq('id', id)
         .select();
 
