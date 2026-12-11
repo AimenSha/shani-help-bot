@@ -12,7 +12,7 @@
     .card { background: #fff; border-radius: 16px; padding: 20px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
     input, textarea, select {
       width: 100%; padding: 14px; font-size: 1.05rem; border: 2px solid #d1d5db;
-      border-radius: 12px; margin-top: 6px; margin-bottom: 14px;
+      border-radius: 12px; margin-top: 6px; margin-bottom: 14px; background: #fff;
     }
     label { font-weight: 700; font-size: 1rem; display: block; }
     .btn {
@@ -30,6 +30,7 @@
     .tab.active { background: #2563eb; color: #fff; }
     .row-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
     .badge { display: inline-block; background: #dbeafe; color: #1e40af; padding: 4px 10px; border-radius: 999px; font-size: 0.85rem; font-weight: 700; margin-bottom: 6px; }
+    .faq-img { width: 100%; max-height: 220px; object-fit: cover; border-radius: 12px; margin: 10px 0; border: 1px solid #e5e7eb; }
     .hidden { display: none; }
   </style>
 </head>
@@ -95,23 +96,32 @@
         <div id="editorCard" class="card hidden">
           <h2 id="editorTitle" style="margin-top:0;">Add New Question</h2>
           <input type="hidden" id="editId" />
+          <input type="hidden" id="existingImageUrl" />
+
           <label>1. Choose Topic</label>
           <select id="catSelect"></select>
 
           <label>2. Question (English)</label>
-          <input id="qEn" placeholder="e.g. How to check my remaining classes?" />
+          <input id="qEn" placeholder="e.g. Where will I practice H and 8?" />
 
           <label>3. Bot Reply (English)</label>
           <textarea id="aEn" rows="3" placeholder="Type the answer the bot should send..."></textarea>
 
           <label>4. Question (മലയാളം)</label>
-          <input id="qMl" placeholder="ഉദാ: ബാക്കിയുള്ള ക്ലാസുകൾ എങ്ങനെ അറിയാം?" />
+          <input id="qMl" placeholder="ഉദാ: H, 8 പരിശീലനം എവിടെയാണ്?" />
 
           <label>5. Bot Reply (മലയാളം)</label>
           <textarea id="aMl" rows="3" placeholder="മലയാളത്തിലുള്ള മറുപടി ഇവിടെ എഴുതുക..."></textarea>
 
+          <label>6. Attach Photo (Optional — e.g. H & 8 Ground, Cars)</label>
+          <input id="photoInput" type="file" accept="image/*" onchange="previewPhoto(event)" />
+          <div id="photoPreviewBox" class="hidden" style="margin-bottom:14px;">
+            <img id="photoPreviewImg" class="faq-img" alt="Preview" />
+            <button type="button" class="btn btn-red" style="padding:10px;font-size:0.95rem;" onclick="clearPhoto()">❌ Remove Photo</button>
+          </div>
+
           <div class="row-btns">
-            <button class="btn btn-green" onclick="saveFaq()">✅ Save</button>
+            <button id="saveFaqBtn" class="btn btn-green" onclick="saveFaq()">✅ Save</button>
             <button class="btn btn-gray" onclick="closeEditor()">Cancel</button>
           </div>
         </div>
@@ -195,6 +205,7 @@
         return `
           <div class="card">
             <span class="badge">${esc(cat ? cat.title_en : 'General')}</span>
+            ${f.image_url ? `<img src="${esc(f.image_url)}" class="faq-img" alt="Attached photo" />` : ''}
             <div style="font-size:1.1rem;font-weight:800;margin-bottom:6px;">${esc(f.question_en)}</div>
             <div style="color:#374151;margin-bottom:10px;white-space:pre-line;">${esc(f.answer_en)}</div>
             <div style="font-size:1rem;font-weight:700;color:#1f2937;">${esc(f.question_ml)}</div>
@@ -225,6 +236,47 @@
               </div>`;
           }).join('')
         : `<div class="card" style="text-align:center;color:#6b7280;">No messages yet.</div>`;
+    }
+
+    function previewPhoto(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        document.getElementById('photoPreviewImg').src = e.target.result;
+        document.getElementById('photoPreviewBox').classList.remove('hidden');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function clearPhoto() {
+      document.getElementById('photoInput').value = '';
+      document.getElementById('existingImageUrl').value = '';
+      document.getElementById('photoPreviewImg').src = '';
+      document.getElementById('photoPreviewBox').classList.add('hidden');
+    }
+
+    function compressImageToBase64(file, maxWidth = 1280, quality = 0.82) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            const scale = Math.min(1, maxWidth / img.width);
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            const dataUrl = canvas.toDataURL('image/jpeg', quality);
+            resolve(dataUrl.split(',')[1]);
+          };
+          img.onerror = reject;
+          img.src = e.target.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
     }
 
     async function saveTopic() {
@@ -271,6 +323,17 @@
       document.getElementById('aEn').value = faq ? faq.answer_en : '';
       document.getElementById('qMl').value = faq ? (faq.question_ml || '') : '';
       document.getElementById('aMl').value = faq ? (faq.answer_ml || '') : '';
+
+      document.getElementById('photoInput').value = '';
+      const imgUrl = faq?.image_url || '';
+      document.getElementById('existingImageUrl').value = imgUrl;
+      if (imgUrl) {
+        document.getElementById('photoPreviewImg').src = imgUrl;
+        document.getElementById('photoPreviewBox').classList.remove('hidden');
+      } else {
+        document.getElementById('photoPreviewImg').src = '';
+        document.getElementById('photoPreviewBox').classList.add('hidden');
+      }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
@@ -280,25 +343,66 @@
 
     async function saveFaq() {
       const id = document.getElementById('editId').value;
-      const payload = {
-        id,
-        category_id: document.getElementById('catSelect').value,
-        question_en: document.getElementById('qEn').value.trim(),
-        answer_en: document.getElementById('aEn').value.trim(),
-        question_ml: document.getElementById('qMl').value.trim(),
-        answer_ml: document.getElementById('aMl').value.trim(),
-      };
-      if (!payload.question_en || !payload.answer_en) {
+      const question_en = document.getElementById('qEn').value.trim();
+      const answer_en = document.getElementById('aEn').value.trim();
+      if (!question_en || !answer_en) {
         alert('Please fill in at least the English Question and Bot Reply.');
         return;
       }
-      await fetch('/api/faqs', {
-        method: id ? 'PUT' : 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-admin-password': PIN },
-        body: JSON.stringify(payload),
-      });
-      closeEditor();
-      await loadData();
+
+      const btn = document.getElementById('saveFaqBtn');
+      btn.disabled = true;
+      btn.textContent = '⏳ Saving...';
+
+      try {
+        let image_url = document.getElementById('existingImageUrl').value || null;
+        const file = document.getElementById('photoInput').files?.[0];
+
+        if (file) {
+          btn.textContent = '📤 Uploading Photo...';
+          const base64Data = await compressImageToBase64(file);
+          const upRes = await fetch('/api/faqs', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-admin-password': PIN },
+            body: JSON.stringify({
+              type: 'upload',
+              base64Data,
+              contentType: 'image/jpeg',
+              fileName: 'photo.jpg'
+            })
+          });
+          if (!upRes.ok) {
+            const err = await upRes.json().catch(() => ({}));
+            throw new Error(err.error || 'Photo upload failed');
+          }
+          const upData = await upRes.json();
+          image_url = upData.image_url;
+        }
+
+        const payload = {
+          id,
+          category_id: document.getElementById('catSelect').value,
+          question_en,
+          answer_en,
+          question_ml: document.getElementById('qMl').value.trim(),
+          answer_ml: document.getElementById('aMl').value.trim(),
+          image_url
+        };
+
+        await fetch('/api/faqs', {
+          method: id ? 'PUT' : 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-admin-password': PIN },
+          body: JSON.stringify(payload),
+        });
+
+        closeEditor();
+        await loadData();
+      } catch (err) {
+        alert('❌ ' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '✅ Save';
+      }
     }
 
     async function deleteFaq(id) {
