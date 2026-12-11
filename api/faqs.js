@@ -79,7 +79,14 @@ export default async function handler(req, res) {
       const { category_id, question_en, answer_en, question_ml, answer_ml, image_url } = req.body;
       const { data, error } = await supabase
         .from('shani_faqs')
-        .insert([{ category_id, question_en, answer_en, question_ml, answer_ml, image_url: image_url || null }])
+        .insert([{
+          category_id,
+          menu_title_en: question_en,
+          answer_en,
+          menu_title_ml: question_ml,
+          answer_ml,
+          image_url: image_url || null
+        }])
         .select();
 
       if (error) return res.status(500).json({ error: error.message });
@@ -103,7 +110,14 @@ export default async function handler(req, res) {
       const { id, category_id, question_en, answer_en, question_ml, answer_ml, image_url } = req.body;
       const { data, error } = await supabase
         .from('shani_faqs')
-        .update({ category_id, question_en, answer_en, question_ml, answer_ml, image_url: image_url || null })
+        .update({
+          category_id,
+          menu_title_en: question_en,
+          answer_en,
+          menu_title_ml: question_ml,
+          answer_ml,
+          image_url: image_url || null
+        })
         .eq('id', id)
         .select();
 
