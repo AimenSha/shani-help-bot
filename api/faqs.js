@@ -106,7 +106,17 @@ export default async function handler(req, res) {
         if (error) return res.status(500).json({ error: error.message });
         return res.status(200).json({ saved: true });
       }
+   if (req.body.type === 'category') {
+     const { id, title_en, title_ml } = req.body;
+     const { data, error } = await supabase
+       .from('shani_categories')
+       .update({ title_en, title_ml })
+       .eq('id', id)
+       .select();
 
+     if (error) return res.status(500).json({ error: error.message });
+     return res.status(200).json({ category: data[0] });
+   }
       const { id, category_id, question_en, answer_en, question_ml, answer_ml, image_url } = req.body;
       const { data, error } = await supabase
         .from('shani_faqs')
@@ -125,12 +135,18 @@ export default async function handler(req, res) {
       return res.status(200).json({ faq: data[0] });
     }
 
-    if (req.method === 'DELETE') {
-      const { id } = req.body;
-      const { error } = await supabase.from('shani_faqs').delete().eq('id', id);
-      if (error) return res.status(500).json({ error: error.message });
-      return res.status(200).json({ deleted: true });
-    }
+     if (req.method === 'DELETE') {
+   const { id, type } = req.body;
+   if (type === 'category') {
+     const { error } = await supabase.from('shani_categories').delete().eq('id', id);
+     if (error) return res.status(500).json({ error: error.message });
+     return res.status(200).json({ deleted: true });
+   }
+
+   const { error } = await supabase.from('shani_faqs').delete().eq('id', id);
+   if (error) return res.status(500).json({ error: error.message });
+   return res.status(200).json({ deleted: true });
+ }
 
     return res.status(405).json({ error: 'Method not allowed' });
   } catch (err) {
