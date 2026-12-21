@@ -104,13 +104,15 @@
 
           <label>2. Question (English)</label>
           <input id="qEn" placeholder="e.g. Where will I practice H and 8?" />
-
+<label>Menu Short Title (English, max 24 chars — bold line in WhatsApp)</label>
+<input id="menuTitleEn" maxlength="24" placeholder="e.g. Class & Office Timings" />
           <label>3. Bot Reply (English)</label>
           <textarea id="aEn" rows="3" placeholder="Type the answer the bot should send..."></textarea>
 
           <label>4. Question (മലയാളം)</label>
           <input id="qMl" placeholder="ഉദാ: H, 8 പരിശീലനം എവിടെയാണ്?" />
-
+<label>Menu Short Title (മലയാളം, max 24 chars — bold line in WhatsApp)</label>
+<input id="menuTitleMl" maxlength="24" placeholder="ഉദാ: ക്ലാസ് സമയം" />
           <label>5. Bot Reply (മലയാളം)</label>
           <textarea id="aMl" rows="3" placeholder="മലയാളത്തിലുള്ള മറുപടി ഇവിടെ എഴുതുക..."></textarea>
 
@@ -372,9 +374,11 @@
       document.getElementById('editorTitle').textContent = faq ? '✏️ Edit Question' : '➕ Add New Question';
       document.getElementById('editId').value = faq ? faq.id : '';
       if (faq) document.getElementById('catSelect').value = faq.category_id;
-            document.getElementById('qEn').value = faq ? (faq.menu_title_en || faq.question_en || '') : '';
-      document.getElementById('aEn').value = faq ? faq.answer_en : '';
-      document.getElementById('qMl').value = faq ? (faq.menu_title_ml || faq.question_ml || '') : '';
+            document.getElementById('qEn').value = faq ? (faq.question_en || '') : '';
+document.getElementById('menuTitleEn').value = faq ? (faq.menu_title_en || '') : '';
+document.getElementById('aEn').value = faq ? faq.answer_en : '';
+document.getElementById('qMl').value = faq ? (faq.question_ml || '') : '';
+document.getElementById('menuTitleMl').value = faq ? (faq.menu_title_ml || '') : '';
       document.getElementById('aMl').value = faq ? (faq.answer_ml || '') : '';
 
       document.getElementById('photoInput').value = '';
@@ -402,6 +406,10 @@
 
       const question_en = document.getElementById('qEn').value.trim();
       const answer_en = document.getElementById('aEn').value.trim();
+          
+const menu_title_en = document.getElementById('menuTitleEn').value.trim();
+const menu_title_ml = document.getElementById('menuTitleMl').value.trim();
+
       if (!question_en || !answer_en) {
         alert('Please fill in at least the English Question and Bot Reply.');
         return;
@@ -436,15 +444,17 @@
           image_url = upData.image_url;
         }
 
-        const payload = {
-          id,
-          category_id,
-          question_en,
-          answer_en,
-          question_ml: document.getElementById('qMl').value.trim(),
-          answer_ml: document.getElementById('aMl').value.trim(),
-          image_url
-        };
+    const payload = {
+      id,
+      category_id,
+      question_en,
+      menu_title_en,
+      answer_en,
+      question_ml: document.getElementById('qMl').value.trim(),
+      menu_title_ml,
+      answer_ml: document.getElementById('aMl').value.trim(),
+      image_url
+    };
 
         const saveRes = await fetch('/api/faqs', {
           method: id ? 'PUT' : 'POST',
