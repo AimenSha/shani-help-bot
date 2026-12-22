@@ -70,6 +70,11 @@
 
           <label>Topic Name (മലയാളം)</label>
           <input id="catMl" placeholder="ഉദാ: നിലവിലുള്ള വിദ്യാർത്ഥികൾ" />
+                    <label>Topic Subtitle / Caption (English, max 72 chars)</label>
+          <input id="catDescEn" maxlength="72" placeholder="e.g. Learners test, retest dates & precautions" />
+
+          <label>Topic Subtitle / Caption (മലയാളം, max 72 chars)</label>
+          <input id="catDescMl" maxlength="72" placeholder="ഉദാ: ലേണേഴ്സ് ടെസ്റ്റ് വിവരങ്ങൾ" />
 
           <div class="row-btns">
             <button class="btn btn-green" onclick="saveTopic()">✅ Add Topic</button>
@@ -216,10 +221,12 @@
    if (categoryList) {
      categoryList.innerHTML = STATE.categories.map(c => `
        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 0;border-top:1px solid #e5e7eb;">
-         <div>
-           <div style="font-weight:700;">${esc(c.title_en)}</div>
-           <div style="font-size:0.9rem;color:#4b5563;">${esc(c.title_ml || '')}</div>
-         </div>
+                   <div>
+             <div style="font-weight:700;">${esc(c.title_en)}</div>
+             <div style="font-size:0.85rem;color:#6b7280;">${esc(c.desc_en || '')}</div>
+             <div style="font-size:0.9rem;color:#4b5563;">${esc(c.title_ml || '')}</div>
+             <div style="font-size:0.85rem;color:#6b7280;">${esc(c.desc_ml || '')}</div>
+           </div>
          <div style="display:flex;gap:6px;">
            <button type="button" class="btn btn-blue" style="width:auto;padding:8px 12px;font-size:0.9rem;" onclick="editTopic('${esc(c.id)}')">✏️</button>
            <button type="button" class="btn btn-red" style="width:auto;padding:8px 12px;font-size:0.9rem;" onclick="deleteTopic('${esc(c.id)}')">🗑️</button>
@@ -352,39 +359,62 @@
     async function saveTopic() {
       const title_en = document.getElementById('catEn').value.trim();
       const title_ml = document.getElementById('catMl').value.trim();
+      const desc_en = document.getElementById('catDescEn').value.trim();
+      const desc_ml = document.getElementById('catDescMl').value.trim();
       if (!title_en) { alert('Please enter the English topic name.'); return; }
       await fetch('/api/faqs', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-admin-password': PIN },
-        body: JSON.stringify({ type: 'category', title_en, title_ml: title_ml || title_en, sort_order: STATE.categories.length + 1 })
+        body: JSON.stringify({
+          type: 'category',
+          title_en,
+          title_ml: title_ml || title_en,
+          desc_en,
+          desc_ml,
+          sort_order: STATE.categories.length + 1
+        })
       });
       document.getElementById('catEn').value = '';
       document.getElementById('catMl').value = '';
+      document.getElementById('catDescEn').value = '';
+      document.getElementById('catDescMl').value = '';
       toggleBox('topicCard');
       await loadData();
       alert('✅ New topic added!');
     }
- async function editTopic(rawId) {
-   const cat = STATE.categories.find(c => String(c.id) === String(rawId));
-   if (!cat) return;
-   const title_en = prompt('Edit Topic Name (English):', cat.title_en || '');
-   if (title_en === null || !title_en.trim()) return;
-   const title_ml = prompt('Edit Topic Name (Malayalam):', cat.title_ml || title_en);
-   if (title_ml === null) return;
 
-   const id = /^\d+$/.test(String(rawId)) ? Number(rawId) : rawId;
-   const res = await fetch('/api/faqs', {
-     method: 'PUT',
-     headers: { 'Content-Type': 'application/json', 'x-admin-password': PIN },
-     body: JSON.stringify({ type: 'category', id, title_en: title_en.trim(), title_ml: title_ml.trim() })
-   });
-   if (!res.ok) {
-     const err = await res.json().catch(() => ({}));
-     alert('❌ ' + (err.error || 'Failed to update topic'));
-     return;
-   }
-   await loadData();
- }
+    async function editTopic(rawId) {
+      const cat = STATE.categories.find(c => String(c.id) === String(rawId));
+      if (!cat) return;
+      const title_en = prompt('Edit Topic Name (English):', cat.title_en || '');
+      if (title_en === null || !title_en.trim()) return;
+      const desc_en = prompt('Edit Subtitle / Caption (English, max 72 chars):', cat.desc_en || '');
+      if (desc_en === null) return;
+      const title_ml = prompt('Edit Topic Name (Malayalam):', cat.title_ml || title_en);
+      if (title_ml === null) return;
+      const desc_ml = prompt('Edit Subtitle / Caption (Malayalam, max 72 chars):', cat.desc_ml || '');
+      if (desc_ml === null) return;
+
+      const id = /^\d+$/.test(String(rawId)) ? Number(rawId) : rawId;
+      const res = await fetch('/api/faqs', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'x-admin-password': PIN },
+        body: JSON.stringify({
+          type: 'category',
+          id,
+          title_en: title_en.trim(),
+          desc_en: desc_en.trim(),
+          title_ml: title_ml.trim(),
+          desc_ml: desc_ml.trim()
+        })
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        alert('❌ ' + (err.error || 'Failed to update topic'));
+        return;
+      }
+      await loadData();
+    }
 
  async function deleteTopic(rawId) {
    if (!confirm('Delete this topic? (Delete or move its questions first if linked.)')) return;
