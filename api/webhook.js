@@ -167,31 +167,23 @@ async function sendCategoryQuestions(to, categoryId, lang) {
   if (!activeFaqs.length) return sendCategoryMainMenu(to, lang);
   const isMl = lang === 'ml';
 
-  const rows = activeFaqs.map((faq, idx) => {
-    const fullQuestion = (
+    const rows = activeFaqs.map((faq, idx) => {
+    const shortTitle = (
       isMl
-        ? faq.menu_title_ml || faq.question_ml || faq.menu_title_en || faq.question_en
-        : faq.menu_title_en || faq.question_en
-    ) || 'Question';
+        ? faq.menu_title_ml || faq.menu_title_en
+        : faq.menu_title_en
+    ) || `${isMl ? 'ചോദ്യം' : 'Question'} ${idx + 1}`;
 
-    const customShort = isMl ? faq.menu_desc_ml : faq.menu_desc_en;
-
-    const rowTitle = customShort
-      ? customShort.slice(0, 24)
-      : fullQuestion.length <= 24
-        ? fullQuestion
-        : `${isMl ? 'ചോദ്യം' : 'Question'} ${idx + 1}`;
-
-    const rowDesc = customShort
-      ? fullQuestion.slice(0, 72)
-      : fullQuestion.length <= 24
-        ? ''
-        : fullQuestion.slice(0, 72);
+    const subtitle = (
+      isMl
+        ? faq.question_ml || faq.menu_desc_ml || ''
+        : faq.question_en || faq.menu_desc_en || ''
+    );
 
     return {
       id: `FAQ_${faq.id}`,
-      title: rowTitle,
-      description: rowDesc,
+      title: shortTitle.slice(0, 24),
+      description: subtitle.slice(0, 72),
     };
   });
 
