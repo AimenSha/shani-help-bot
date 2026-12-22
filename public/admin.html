@@ -129,6 +129,17 @@
           </div>
         </div>
 
+                <!-- FILTER & SORT BAR -->
+        <div class="row-btns" style="margin-top:8px;">
+          <select id="topicFilter" onchange="renderFaqs()" style="margin:0;">
+            <option value="all">📁 All Topics</option>
+          </select>
+          <select id="faqSort" onchange="renderFaqs()" style="margin:0;">
+            <option value="topic">🗂️ Group by Topic</option>
+            <option value="newest">🆕 Newest First</option>
+          </select>
+        </div>
+
         <div id="faqList"></div>
       </div>
 
@@ -216,25 +227,14 @@
        </div>
      `).join('');
    }
-         const faqList = document.getElementById('faqList');
-   faqList.innerHTML = STATE.faqs.map(f => {
-     const cat = STATE.categories.find(c => c.id === f.category_id);
-     const qEnText = f.menu_title_en || f.question_en || '';
-     const qMlText = f.menu_title_ml || f.question_ml || '';
-     return `
-       <div class="card">
-         <span class="badge">${esc(cat ? cat.title_en : 'General')}</span>
-         ${f.image_url ? `<img src="${esc(f.image_url)}" class="faq-img" alt="Attached photo" />` : ''}
-         <div style="font-size:1.1rem;font-weight:800;margin-bottom:6px;">${esc(qEnText)}</div>
-         <div style="color:#374151;margin-bottom:10px;white-space:pre-line;">${esc(f.answer_en)}</div>
-         <div style="font-size:1rem;font-weight:700;color:#1f2937;">${esc(qMlText)}</div>
-         <div style="color:#4b5563;white-space:pre-line;">${esc(f.answer_ml)}</div>
-         <div class="row-btns" style="margin-top:12px;">
-           <button class="btn btn-blue" onclick="openEditorById('${esc(f.id)}')">✏️ Edit</button>
-           <button class="btn btn-red" onclick="deleteFaq('${esc(f.id)}')">🗑️ Delete</button>
-         </div>
-       </div>`;
-   }).join('');
+               const topicFilter = document.getElementById('topicFilter');
+      if (topicFilter) {
+        const prev = topicFilter.value || 'all';
+        topicFilter.innerHTML = `<option value="all">📁 All Topics</option>` +
+          STATE.categories.map(c => `<option value="${esc(c.id)}">${esc(c.title_en)}</option>`).join('');
+        topicFilter.value = [...topicFilter.options].some(o => o.value === prev) ? prev : 'all';
+      }
+      renderFaqs();
 
       document.getElementById('logCount').textContent = STATE.logs.length;
       document.getElementById('logsList').innerHTML = STATE.logs.length
@@ -256,7 +256,58 @@
           }).join('')
         : `<div class="card" style="text-align:center;color:#6b7280;">No messages yet.</div>`;
     }
+    function renderFaqs() {
+      const faqList = document.getElementById('faqList');
+      const selectedTopic = document.getElementById('topicFilter')?.value || 'all';
+      const sortMode = document.getElementById('faqSort')?.value || 'topic';
 
+      let items = [...STATE.faqs];
+      if (selectedTopic !== 'all') {
+        items = items.filter(f => String(f.category_id) === String(selectedTopic));
+      }
+
+      if (sortMode === 'newest') {
+        items.sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0));
+      } else {
+        const catOrder = new Map(STATE.categories.map((c, i) => [String(c.id), i]));
+        items.sort((a, b) => (catOrder.get(String(a.category_id)) ?? 99) - (catOrder.get(String(b.category_id)) ?? 99));
+      }
+
+      const cardHtml = (f) => {
+        const cat = STATE.categories.find(c => String(c.id) === String(f.category_id));
+        return `
+          <div class="card">
+            <span class="badge">${esc(cat ? cat.title_en : 'General')}</span>
+            ${f.image_url ? `<img src="${esc(f.image_url)}" class="faq-img" alt="Attached photo" />` : ''}
+
+            <div style="font-size:1.1rem;font-weight:800;margin-bottom:2px;">${esc(f.menu_title_en || '—')}</div>
+            ${f.question_en ? `<div style="font-size:0.95rem;color:#4b5563;margin-bottom:6px;">${esc(f.question_en)}</div>` : ''}
+            <div style="color:#374151;margin-bottom:10px;white-space:pre-line;">${esc(f.answer_en)}</div>
+
+            <div style="font-size:1rem;font-weight:700;color:#1f2937;margin-bottom:2px;">${esc(f.menu_title_ml || '')}</div>
+            ${f.question_ml ? `<div style="font-size:0.9rem;color:#4b5563;margin-bottom:6px;">${esc(f.question_ml)}</div>` : ''}
+            <div style="color:#4b5563;white-space:pre-line;">${esc(f.answer_ml)}</div>
+
+            <div class="row-btns" style="margin-top:12px;">
+              <button class="btn btn-blue" onclick="openEditorById('${esc(f.id)}')">✏️ Edit</button>
+              <button class="btn btn-red" onclick="deleteFaq('${esc(f.id)}')">🗑️ Delete</button>
+            </div>
+          </div>`;
+      };
+
+      if (sortMode === 'topic' && selectedTopic === 'all') {
+        faqList.innerHTML = STATE.categories.map(cat => {
+          const catFaqs = items.filter(f => String(f.category_id) === String(cat.id));
+          if (!catFaqs.length) return '';
+          return `
+            <h2 style="font-size:1.1rem;margin:18px 0 8px;color:#1f2937;">📁 ${esc(cat.title_en)} (${catFaqs.length})</h2>
+            ${catFaqs.map(cardHtml).join('')}
+          `;
+        }).join('') || `<div class="card" style="text-align:center;color:#6b7280;">No questions yet.</div>`;
+      } else {
+        faqList.innerHTML = items.map(cardHtml).join('') || `<div class="card" style="text-align:center;color:#6b7280;">No questions found for this topic.</div>`;
+      }
+    }
     function previewPhoto(event) {
       const file = event.target.files?.[0];
       if (!file) return;
