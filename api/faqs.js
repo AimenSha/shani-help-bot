@@ -65,11 +65,17 @@ export default async function handler(req, res) {
         return res.status(200).json({ image_url: pub.publicUrl });
       }
 
-      if (req.body.type === 'category') {
-        const { title_en, title_ml, sort_order } = req.body;
+            if (req.body.type === 'category') {
+        const { title_en, title_ml, desc_en, desc_ml, sort_order } = req.body;
         const { data, error } = await supabase
           .from('shani_categories')
-          .insert([{ title_en, title_ml, sort_order: Number(sort_order) || 99 }])
+          .insert([{
+            title_en,
+            title_ml,
+            desc_en: desc_en || '',
+            desc_ml: desc_ml || '',
+            sort_order: Number(sort_order) || 99
+          }])
           .select();
 
         if (error) return res.status(500).json({ error: error.message });
@@ -109,10 +115,15 @@ export default async function handler(req, res) {
         return res.status(200).json({ saved: true });
       }
    if (req.body.type === 'category') {
-     const { id, title_en, title_ml } = req.body;
+          const { id, title_en, title_ml, desc_en, desc_ml } = req.body;
      const { data, error } = await supabase
        .from('shani_categories')
-       .update({ title_en, title_ml })
+       .update({
+         title_en,
+         title_ml,
+         desc_en: desc_en || '',
+         desc_ml: desc_ml || ''
+       })
        .eq('id', id)
        .select();
 
